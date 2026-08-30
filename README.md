@@ -3,7 +3,7 @@
 > **dsh web 免手语音助手** —— 关键词唤醒 · 语音听写 · 口述编辑 · 中文朗读
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-0.5.2-00e5ff.svg)
+![Version](https://img.shields.io/badge/version-0.5.3-00e5ff.svg)
 ![Platform](https://img.shields.io/badge/platform-dsh%20web-6f42c1.svg)
 ![ASR](https://img.shields.io/badge/ASR-sherpa--onnx%20WASM%20%E7%A6%BB%E7%BA%BF-0ea5e9.svg)
 
@@ -67,7 +67,9 @@ dsh plugin --profile web update dsh-voice-assistant
 
 **唤醒准确度**：唤醒词采用「L1 同音强命中 + L2 近音弱命中」两层判定——同音字（如 ASR 把「小鲸」识别成「小京/小金」）直接唤醒；近音字（如「秀经/小姐」）在严格模式下需再说一遍确认，普通说话不误唤醒。容错基于通用拼音引擎，**对任意自定义唤醒词自动生效**，无需维护词表；pinyin 库加载失败时自动降级为纯字面匹配，不影响监听。
 
-识别为增强「声音太小」场景做了两层处理：采集时显式开启浏览器底层的自动增益 / 降噪 / 回声消除；软件层再做 RMS 门控输入增益（设置页「输入音量」可调 1~4 倍）——静音块不放大以免抬升环境噪声，语音块放大后以 `tanh` 软限幅防削波。注意软件增益仅对本地 sherpa 引擎生效（web-speech 音频不经插件）。
+**热词增强**：唤醒词与全部「执行」命令词会注入 sherpa 识别器热词表（hotwords），识别器对关键短语加权——唤醒与命令的命中率显著提升，且不影响普通口述内容的正常识别。
+
+识别为提升不同麦克风/距离下的准确率做了 4 层音频处理：采集时显式开启浏览器底层的自动增益 / 降噪 / 回声消除；音频链插入 **80Hz 高通滤波**，滤除风扇、空调等低频环境噪声；软件层做**自动增益（AGC）**——语音块自动放大到目标电平（小声也能稳定识别），并叠加设置页「输入音量」（1~4 倍）微调，`tanh` 软限幅防削波；**静音块（RMS 低于约 -50dBFS）直接丢弃**，避免环境底噪被识别成「嗯/啊」等干扰词。注意软件增益仅对本地 sherpa 引擎生效（web-speech 音频不经插件）。
 
 本地识别资源托管在 GitHub（`assets/`），启动时自动按顺序探测可用源：
 
