@@ -29,7 +29,10 @@
 ## 🚀 快速开始
 
 ```bash
-# 安装（需已安装 dsh web）
+# 方式一：npm registry（稳定版，需已安装 dsh web）
+npm i -g dsh-voice-assistant
+
+# 方式二：GitHub 开发版（含尚未发布的改动）
 dsh plugin --profile web add github:supersyh-sss/dsh-voice-assistant
 
 # 重启
@@ -38,9 +41,15 @@ dsh web
 
 打开 dsh web（默认 127.0.0.1:3080），插件加载后自动进入待命监听，说「小鲸」即可开始使用。
 
+> npm 全局安装后，dsh 通过 profile 的 bundles 加载插件：确认 `~/.dsh/profiles/web/package.json` 的 `dsh.profile.bundles` 中包含 `dsh-voice-assistant`，或使用 `dsh plugin --profile web add dsh-voice-assistant` 登记，然后重启 dsh web。
+
 **更新插件**（设置页 → 语音助手 → 检查更新，或终端执行）：
 
 ```bash
+# npm 安装（跟随 registry 最新版）
+npm i -g dsh-voice-assistant@latest
+
+# GitHub 安装（跟随 GitHub 最新提交）
 dsh plugin --profile web update dsh-voice-assistant
 ```
 
