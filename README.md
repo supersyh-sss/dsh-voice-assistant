@@ -35,7 +35,7 @@ dsh plugin --profile web add github:supersyh-sss/dsh-voice-assistant
 dsh web
 ```
 
-打开 dsh web（默认 http://127.0.0.1:3080），插件加载后自动进入待命监听，说「小鲸」即可开始使用。
+打开 dsh web（默认 127.0.0.1:3080），插件加载后自动进入待命监听，说「小鲸」即可开始使用。
 
 **更新插件**（设置页 → 语音助手 → 检查更新，或终端执行）：
 
