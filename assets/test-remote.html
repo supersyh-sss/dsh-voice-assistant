@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>sherpa-onnx wasm 远程资源测试（jsDelivr + gzip）</title>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; margin: 0; padding: 24px; }
+  h1 { font-size: 16px; color: #58a6ff; }
+  pre { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 12px; white-space: pre-wrap; word-break: break-all; }
+  #out { color: #7ee787; }
+</style>
+</head>
+<body>
+  <h1>远程资源端到端测试（jsDelivr CDN + encoder gzip 解压）</h1>
+  <pre id="log"></pre>
+  <h1>识别结果</h1>
+  <pre id="out">（等待…）</pre>
+
+<script>
+  var BASE = "https://cdn.jsdelivr.net/gh/supersyh-sss/dsh-voice-assitant@main/assets/";
+  var Module = {};
+  Module.locateFile = function (path, scriptDirectory) {
+    return (scriptDirectory || '') + path;
+  };
+  Module.print = function (t) { log('wasm: ' + t); };
+  Module.printErr = function (t) { log('wasm-err: ' + t); };
+  Module.setStatus = function (t) { log('status: ' + t); };
+  Module.onAbort = function (t) { log('ABORT: ' + t); };
+  window.onerror = function (msg, src, line, col, err) {
+    log('window.onerror: ' + msg + ' @' + line + ':' + col + ' ' + (err && err.stack || ''));
+    return false;
+  };
+  window.addEventListener('unhandledrejection', function (e) {
+    log('unhandledrejection: ' + (e.reason && e.reason.stack || e.reason));
+  });
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = function () { reject(new Error('加载脚本失败 ' + src)); };
+      (document.head || document.documentElement).appendChild(s);
+    });
+  }
+
+  async function fetchBin(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('下载失败 HTTP ' + r.status + '：' + url);
+    const buf = await r.arrayBuffer();
+    if (url.endsWith('.gz')) {
+      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    return buf;
+  }
+
+  /** 解析 16-bit PCM WAV -> Float32Array [-1,1] */
+  function parseWav(bytes) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let pos = 12;
+    let dataOffset = -1;
+    let dataLen = 0;
+    while (pos < bytes.length - 8) {
+      const id = String.fromCharCode(bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]);
+      const len = dv.getUint32(pos + 4, true);
+      if (id === 'data') { dataOffset = pos + 8; dataLen = len; break; }
+      pos += 8 + len + (len % 2);
+    }
+    if (dataOffset < 0) throw new Error('wav 中未找到 data 块');
+    const n = Math.floor(dataLen / 2);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = dv.getInt16(dataOffset + i * 2, true) / 32768;
+    return out;
+  }
+
+  (async function () {
+    try {
+      log('加载 wasm 胶水…');
+      await loadScript(BASE + 'sherpa-onnx-wasm-main-asr.patched.js');
+      await loadScript(BASE + 'sherpa-onnx-asr.js');
+      const M = window.Module;
+      await new Promise(function (resolve, reject) {
+        let waited = 0;
+        const timer = setInterval(function () {
+          waited += 100;
+          if (M && M.calledRun) { clearInterval(timer); resolve(); }
+          else if (waited > 120000) { clearInterval(timer); reject(new Error('wasm 初始化超时')); }
+        }, 100);
+      });
+      log('wasm 运行时已初始化');
+
+      const files = [
+        ['encoder.onnx', 'models/encoder-epoch-99-avg-1.int8.onnx.gz'],
+        ['decoder.onnx', 'models/decoder-epoch-99-avg-1.int8.onnx'],
+        ['joiner.onnx',  'models/joiner-epoch-99-avg-1.int8.onnx'],
+        ['tokens.txt',   'models/tokens.txt'],
+      ];
+      for (const [dst, src] of files) {
+        const buf = await fetchBin(BASE + src);
+        M.FS_createDataFile('/', dst, new Uint8Array(buf), true, true);
+        log('已注入 ' + dst + ' (' + buf.length + ' bytes)');
+      }
+
+      const recognizer = window.createOnlineRecognizer(M);
+      if (!recognizer || !recognizer.handle) throw new Error('createOnlineRecognizer 返回空');
+      log('识别器创建成功');
+
+      const wavBuf = await fetchBin(BASE + 'models/test0.wav');
+      const floats = parseWav(new Uint8Array(wavBuf));
+      log('音频样本数: ' + floats.length);
+
+      const stream = recognizer.createStream();
+      const CHUNK = 4800;
+      let pos = 0;
+      let done = false;
+      while (pos < floats.length) {
+        stream.acceptWaveform(16000, floats.subarray(pos, pos + CHUNK));
+        pos += CHUNK;
+        let guard = 0;
+        while (recognizer.isReady(stream) && guard++ < 50) recognizer.decode(stream);
+        if (recognizer.isEndpoint(stream)) { done = true; break; }
+      }
+      stream.inputFinished();
+      let guard2 = 0;
+      while (recognizer.isReady(stream) && guard2++ < 20) recognizer.decode(stream);
+      const result = recognizer.getResult(stream);
+      const text = (result && result.text || '').trim();
+      document.getElementById('out').textContent = text || '（无识别结果）';
+      document.getElementById('out').dataset.done = '1';
+      log('识别完成（endpoint=' + done + '），文本: ' + text);
+    } catch (err) {
+      let detail;
+      try { detail = String(err) + ' | ' + (err.message || '') + ' | ' + JSON.stringify(err).slice(0, 800); }
+      catch (_) { detail = String(err); }
+      log('ERROR: ' + detail);
+      log('ERROR-STACK: ' + (err && err.stack || ''));
+      document.getElementById('out').textContent = '失败: ' + detail;
+    }
+  })();
+
+  function log(msg) {
+    const el = document.getElementById('log');
+    el.textContent += (new Date().toISOString().slice(11, 19)) + '  ' + msg + '\n';
+  }
+</script>
+</body>
+</html>
