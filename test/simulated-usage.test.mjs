@@ -199,44 +199,81 @@ await test("A3. 唤醒后免手连续入框「第二句」", () => {
   assert.equal(s.draft(), "帮我写代码 第二句");
 });
 
-await test("A4. 「删除上一句」只删最后一句", () => {
+await test("A4. 「执行删除上一句」只删最后一句", () => {
   const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
   s.say("小鲸帮我写代码");
   s.say("第二句");
-  s.say("删除上一句");
+  s.say("执行删除上一句");
   assert.equal(s.draft(), "帮我写代码");
 });
 
-await test("A5. 「发送」提交草稿", () => {
+await test("A5. 「执行发送」提交草稿", () => {
   const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
   s.say("小鲸帮我写代码");
-  s.say("发送");
+  s.say("执行发送");
   assert.equal(s.submitCount(), 1);
 });
 
-await test("A6. 「朗读」无回复时不播报（提示暂无回复）", () => {
+await test("A6. 「执行朗读」无回复时不播报（提示暂无回复）", () => {
   const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
   s.say("小鲸你好");
   const callsBefore = s.synth.speakCalls.length;
-  s.say("朗读");
+  s.say("执行朗读");
   assert.equal(s.synth.speakCalls.length, callsBefore, "无回复不应触发 TTS");
 });
 
-await test("A7. 「停止朗读」调用 speechSynthesis.cancel", () => {
+await test("A7. 「执行停止朗读」调用 speechSynthesis.cancel", () => {
   const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
   s.say("小鲸你好");
-  s.say("停止朗读");
+  s.say("执行停止朗读");
   assert.ok(s.synth.cancelCalls >= 1, "应调用 cancel 停止朗读");
 });
 
-await test("A8. 「停止监听」停止引擎并清理识别器", () => {
+await test("A8. 「执行停止监听」停止引擎并清理识别器", () => {
   const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
   s.say("小鲸你好");
   assert.equal(s.draft(), "你好");
-  s.say("停止监听");
+  s.say("执行停止监听");
   assert.equal(s.T.engine.stopped, true, "engine.stopped 应为 true");
   assert.equal(s.T.engine.userStopped, true, "engine.userStopped 应为 true");
   assert.equal(s.recognizer(), null, "停止后识别器应被清理（不再监听）");
+});
+
+await test("A9. 正文中的「发送/清空」等裸词不再触发命令（防误触）", () => {
+  const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
+  s.say("小鲸帮我写代码");
+  s.say("发送");
+  assert.equal(s.submitCount(), 0, "裸词「发送」不应提交草稿");
+  assert.equal(s.draft(), "帮我写代码 发送", "裸词「发送」应作为正文入框");
+  s.say("清空");
+  assert.equal(s.draft(), "帮我写代码 发送 清空", "裸词「清空」不应清空草稿");
+});
+
+await test("A10. 「执行终止回答」调用会话取消且不改草稿", async () => {
+  const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
+  let cancelled = 0;
+  s.T.engine.sessionOps = {
+    cancelTurn: async () => { cancelled++; return true; },
+    newSession: async () => false,
+  };
+  s.say("小鲸帮我写代码");
+  s.say("执行终止回答");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(cancelled, 1, "应调用 session.cancel（终止回答）");
+  assert.equal(s.draft(), "帮我写代码", "命令不应改草稿");
+});
+
+await test("A11. 「执行新开会话」创建并切换会话", async () => {
+  const s = makeSession({ asrEngine: "web-speech", greetingEnabled: false });
+  let created = 0;
+  s.T.engine.sessionOps = {
+    cancelTurn: async () => false,
+    newSession: async () => { created++; return true; },
+  };
+  s.say("小鲸帮我写代码");
+  s.say("执行新开会话");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(created, 1, "应调用 session.create（新开会话）");
 });
 
 /* ================= Session B：唤醒问候 TTS ================= */

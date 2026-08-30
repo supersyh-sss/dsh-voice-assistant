@@ -18,10 +18,33 @@ const reactStub = {
   useSyncExternalStore: () => null,
 };
 
+// 拼音容错测试用假 pinyin 库（无声调全拼，多音字取固定读音）
+const FAKE_PINYIN_MAP = {
+  小:"xiao", 鲸:"jing", 金:"jin", 京:"jing", 秀:"xiu", 经:"jing",
+  儿:"er", 姐:"jie", 星:"xing", 舰:"jian", 行:"xing", 剑:"jian",
+  新:"xin", 间:"jian", 开:"kai", 始:"shi", 录:"lu", 音:"yin",
+  帮:"bang", 我:"wo", 写:"xie", 代:"dai", 码:"ma", 随:"sui",
+  便:"bian", 说:"shuo", 句:"ju", 话:"hua", 天:"tian", 猫:"mao",
+  // 口述命令相关（「执行」前缀 + 命令词）
+  执:"zhi", 直:"zhi", 发:"fa", 送:"song", 宋:"song", 删:"shan",
+  除:"chu", 上:"shang", 一:"yi", 遗:"yi", 清:"qing", 空:"kong", 孔:"kong",
+  朗:"lang", 读:"du", 览:"lan", 堵:"du", 换:"huan", 缓:"huan", 停:"ting",
+  止:"zhi", 亭:"ting", 址:"zhi", 掉:"diao", 另:"ling", 起:"qi", 关:"guan",
+  闭:"bi", 监:"jian", 听:"ting", 消:"xiao", 息:"xi", 下:"xia", 别:"bie",
+  了:"le", 念:"nian", 遍:"bian", 吧:"ba", 啊:"a", 呀:"ya", 东:"dong",
+  // 「执行终止回答」/「执行新开会话」命令
+  终:"zhong", 中:"zhong", 指:"zhi", 回:"hui", 汇:"hui", 会:"hui",
+  新:"xin", 建:"jian", 开:"kai", 对:"dui", 话:"hua", 答:"da",
+  };
+const fakePinyin = (text) =>
+  [...text].map((c) => FAKE_PINYIN_MAP[c] || "?").join(" ");
+fakePinyin.STYLE_NORMAL = "normal";
+
 const sandbox = {
   window: {
     addEventListener: () => {},
     removeEventListener: () => {},
+    pinyin: fakePinyin,
   },
   document: { head: { appendChild: () => {} }, documentElement: {} },
   console, setTimeout, clearTimeout, Promise, Date, Array, Object, String,
@@ -89,29 +112,157 @@ test("extractWake：自定义唤醒词热切换", () => {
   T.setWakeAliases(["小鲸"]);
 });
 
-/* ---------------- parseCommand ---------------- */
-test("parseCommand：删除上一句", () => {
-  assert.equal(T.parseCommand("删除上一句").type, "delete-last");
+/* ---------------- expandWakeAliases（设置覆盖容错） ---------------- */
+test("expandWakeAliases：设置「小鲸」展开为完整同音+近音容错", () => {
+  const a = T.expandWakeAliases(["小鲸"]);
+  assert.ok(a.includes("小鲸"));
+  assert.ok(a.includes("小金"));
+  assert.ok(a.includes("小京"));
+  assert.ok(a.includes("秀经"));
+  assert.ok(a.includes("小姐"));
 });
-test("parseCommand：发送", () => {
-  assert.equal(T.parseCommand("发送").type, "send");
+test("expandWakeAliases：自定义唤醒词不误展开为小鲸同音组", () => {
+  const a = T.expandWakeAliases(["星舰"]);
+  assert.ok(a.includes("星舰"));
+  assert.ok(!a.includes("小金"));
+  assert.ok(!a.includes("秀经"));
+});
+test("expandWakeAliases：空输入返回空", () => {
+  assert.equal(T.expandWakeAliases([]).length, 0);
+});
+
+/* ---------------- fuzzyWakeMatch（拼音近音弱命中，L2） ---------------- */
+test("fuzzyWakeMatch：近音字命中（秀经→小鲸，声母容错）", () => {
+  T.setWakeAliases(["小鲸"]);
+  const r = T.fuzzyWakeMatch("秀经");
+  assert.ok(r && r.via === "pinyin");
+});
+test("fuzzyWakeMatch：近音字命中且带指令（小姐帮我→小鲸，rest=帮我）", () => {
+  T.setWakeAliases(["小鲸"]);
+  const r = T.fuzzyWakeMatch("小姐帮我写代码");
+  assert.ok(r);
+  assert.equal(r.rest, "帮我写代码");
+});
+test("fuzzyWakeMatch：自定义唤醒词通用（星舰）", () => {
+  T.setWakeAliases(["星舰"]);
+  const r = T.fuzzyWakeMatch("行剑开录音"); // xing jian 完全同音
+  assert.ok(r);
+  assert.equal(r.rest, "开录音");
+  const r2 = T.fuzzyWakeMatch("新间录音"); // xin jian 与 xing jian 仅 1 字近音
+  assert.ok(r2, "近音应命中");
+});
+test("fuzzyWakeMatch：无关语音不命中", () => {
+  T.setWakeAliases(["小鲸"]);
+  assert.equal(T.fuzzyWakeMatch("随便说句话"), null);
+});
+test("fuzzyWakeMatch：两个字都近音不命中（秀儿）", () => {
+  T.setWakeAliases(["小鲸"]);
+  assert.equal(T.fuzzyWakeMatch("秀儿"), null);
+});
+test("fuzzyWakeMatch：pinyin 库不可用时安全降级返回 null", () => {
+  const oldP = sandbox.window.pinyin;
+  sandbox.window.pinyin = undefined;
+  T.setWakeAliases(["小鲸"]);
+  assert.equal(T.fuzzyWakeMatch("小姐帮我写代码"), null);
+  sandbox.window.pinyin = oldP;
+  T.setWakeAliases(["小鲸"]);
+});
+
+/* ---------------- parseCommand ---------------- */
+test("parseCommand：执行删除上一句", () => {
+  assert.equal(T.parseCommand("执行删除上一句").type, "delete-last");
+});
+test("parseCommand：执行发送", () => {
+  assert.equal(T.parseCommand("执行发送").type, "send");
 });
 test("parseCommand：命令+语气后缀", () => {
-  assert.equal(T.parseCommand("发送吧").type, "send");
-  assert.equal(T.parseCommand("清空草稿啊").type, "clear");
+  assert.equal(T.parseCommand("执行发送吧").type, "send");
+  assert.equal(T.parseCommand("执行清空草稿啊").type, "clear");
 });
-test("parseCommand：朗读", () => {
-  assert.equal(T.parseCommand("朗读").type, "read-aloud");
-  assert.equal(T.parseCommand("念一遍").type, "read-aloud");
+test("parseCommand：执行朗读", () => {
+  assert.equal(T.parseCommand("执行朗读").type, "read-aloud");
+  assert.equal(T.parseCommand("执行念一遍").type, "read-aloud");
 });
-test("parseCommand：停止朗读", () => {
-  assert.equal(T.parseCommand("停止朗读").type, "stop-speaking");
-  assert.equal(T.parseCommand("别读了").type, "stop-speaking");
+test("parseCommand：执行停止朗读", () => {
+  assert.equal(T.parseCommand("执行停止朗读").type, "stop-speaking");
+  assert.equal(T.parseCommand("执行别读了").type, "stop-speaking");
 });
-test("parseCommand：纯命令词不误触", () => {
+test("parseCommand：裸命令词不再触发（正文不误触）", () => {
   assert.equal(T.parseCommand("删除"), null);
+  assert.equal(T.parseCommand("删除上一句"), null);
+  assert.equal(T.parseCommand("发送"), null);
+  assert.equal(T.parseCommand("发送消息"), null);
+  assert.equal(T.parseCommand("清空"), null);
+  assert.equal(T.parseCommand("换行"), null);
+  assert.equal(T.parseCommand("朗读"), null);
+  assert.equal(T.parseCommand("停止朗读"), null);
+  assert.equal(T.parseCommand("停止监听"), null);
   assert.equal(T.parseCommand("发送消息到别处"), null);
   assert.equal(T.parseCommand("今天天气不错"), null);
+});
+test("parseCommand：单独说「执行」不触发", () => {
+  assert.equal(T.parseCommand("执行"), null);
+  assert.equal(T.parseCommand("执行计划"), null);
+});
+test("parseCommand：执行终止回答", () => {
+  assert.equal(T.parseCommand("执行终止回答").type, "cancel-turn");
+  assert.equal(T.parseCommand("执行停止回答").type, "cancel-turn");
+});
+test("parseCommand：执行新开会话", () => {
+  assert.equal(T.parseCommand("执行新开会话").type, "new-session");
+  assert.equal(T.parseCommand("执行新建会话").type, "new-session");
+  assert.equal(T.parseCommand("执行新对话").type, "new-session");
+});
+test("parseCommand：裸「终止回答/新开会话」不触发", () => {
+  assert.equal(T.parseCommand("终止回答"), null);
+  assert.equal(T.parseCommand("停止回答"), null);
+  assert.equal(T.parseCommand("新开会话"), null);
+  assert.equal(T.parseCommand("新建会话"), null);
+  assert.equal(T.parseCommand("新对话"), null);
+});
+test("parseCommand：同音容错（执行终指回答→执行终止回答）", () => {
+  assert.equal(T.parseCommand("执行终指回答").type, "cancel-turn");
+});
+test("parseCommand：同音容错（执行新开汇话→执行新开会话）", () => {
+  assert.equal(T.parseCommand("执行新开汇话").type, "new-session");
+});
+test("parseCommand：同音容错（执行发宋→执行发送）", () => {
+  assert.equal(T.parseCommand("执行发宋").type, "send");
+});
+test("parseCommand：前缀同音容错（直行发送→执行发送）", () => {
+  assert.equal(T.parseCommand("直行发送").type, "send");
+});
+test("parseCommand：同音容错+语气后缀（执行发宋吧）", () => {
+  assert.equal(T.parseCommand("执行发宋吧").type, "send");
+});
+test("parseCommand：同音容错（执行删除上遗句→执行删除上一句）", () => {
+  assert.equal(T.parseCommand("执行删除上遗句").type, "delete-last");
+});
+test("parseCommand：同音容错（执行清孔→执行清空）", () => {
+  assert.equal(T.parseCommand("执行清孔").type, "clear");
+});
+test("parseCommand：同音容错（执行亭址朗堵→执行停止朗读）", () => {
+  assert.equal(T.parseCommand("执行亭址朗堵").type, "stop-speaking");
+});
+test("parseCommand：长命令同音优先于短命令（执行发宋消息→执行发送消息）", () => {
+  assert.equal(T.parseCommand("执行发宋消息").type, "send");
+});
+test("parseCommand：近音不命中（执行览读→执行朗读，宁漏勿错）", () => {
+  assert.equal(T.parseCommand("执行览读"), null);
+});
+test("parseCommand：非近音也不命中（执行发东→执行发送）", () => {
+  assert.equal(T.parseCommand("执行发东"), null);
+});
+test("parseCommand：命令词前缀+非语气内容不命中", () => {
+  assert.equal(T.parseCommand("执行发送给张三"), null);
+  assert.equal(T.parseCommand("执行发送一下"), null);
+});
+test("parseCommand：pinyin 库不可用时同音容错降级为字面匹配", () => {
+  const oldP = sandbox.window.pinyin;
+  sandbox.window.pinyin = undefined;
+  assert.equal(T.parseCommand("执行发宋"), null);        // 同音容错失效
+  assert.equal(T.parseCommand("执行发送").type, "send"); // 字面仍命中
+  sandbox.window.pinyin = oldP;
 });
 
 /* ---------------- greetingText ---------------- */
