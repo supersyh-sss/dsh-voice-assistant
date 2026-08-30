@@ -1,0 +1,6 @@
+# dsh-voice-assistant bundle patch: insert the client plugin row.
+# The package's own `dsh.client` manifest (platform: web) is what the modules
+# node half scans into window.__DSH_BOOT__ and serves under /plugins/.
+- insert:
+    - id: voice-assistant
+      name: dsh-voice-assistant
