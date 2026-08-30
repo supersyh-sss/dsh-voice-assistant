@@ -29,7 +29,7 @@
 
 ```bash
 # 安装（需已安装 dsh web）
-dsh plugin --profile web add github:supersyh-sss/dsh-voice-assitant
+dsh plugin --profile web add github:supersyh-sss/dsh-voice-assistant
 
 # 重启
 dsh web
