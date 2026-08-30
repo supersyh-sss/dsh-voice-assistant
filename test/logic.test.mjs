@@ -198,6 +198,19 @@ test("deleteLastSentence：两句标点+无标点混合", () => {
   assert.equal(d.get(), "第一句 第二句。");
 });
 
+/* ---------------- splitSegments（TTS 分段朗读） ---------------- */
+test("splitSegments：按句分段且合并短句", () => {
+  const s = T.splitSegments("你好。世界！这是一个很长的句子。", 10);
+  assert.equal(s.join("|"), "你好。世界！|这是一个很长的句子。");
+});
+test("splitSegments：无标点超长段按硬上限切", () => {
+  const s = T.splitSegments("一二三四五六七八九十", 4);
+  assert.equal(s.join("|"), "一二三四|五六七八|九十");
+});
+test("splitSegments：空文本返回空数组", () => {
+  assert.equal(T.splitSegments("   ").length, 0);
+});
+
 /* ---------------- applySettings 同步 ---------------- */
 test("applySettings：autoRead 默认开、可关", () => {
   const scopeSubs = [];
