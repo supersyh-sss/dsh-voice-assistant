@@ -1,7 +1,7 @@
 {
   "name": "dsh-voice-assistant",
   "description": "Voice assistant plugin for dsh web: hands-free wake phrase, dictation, voice edit commands, and Chinese TTS.",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "publishConfig": {
     "access": "public"
   },
