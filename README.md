@@ -3,7 +3,7 @@
 > **dsh web 免手语音助手** —— 关键词唤醒 · 语音听写 · 口述编辑 · 中文朗读
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-0.5.4-00e5ff.svg)
+![Version](https://img.shields.io/badge/version-0.5.5-00e5ff.svg)
 ![Platform](https://img.shields.io/badge/platform-dsh%20web-6f42c1.svg)
 ![ASR](https://img.shields.io/badge/ASR-sherpa--onnx%20WASM%20%E7%A6%BB%E7%BA%BF-0ea5e9.svg)
 
@@ -63,7 +63,7 @@ dsh plugin --profile web update dsh-voice-assistant
 | `sherpa` | 强制本地识别，离线可用、不依赖 Google；加载失败则明确报错 |
 | `web-speech` | 始终使用浏览器自带识别 |
 
-**响应速度**：识别为流式解码，中间结果每约 0.3s 刷新一次。插件利用中间结果**即时响应**——唤醒词与短命令不等「说完话 + 静默判定」即可触发；句尾判定静默窗口已收紧（有内容句 0.8s、静默清理 1.5s），整句听写结果也比默认更快返回。
+**响应速度**：识别为流式解码，中间结果每约 0.3s 刷新一次。插件利用中间结果**即时响应**——唤醒词与短命令不等「说完话 + 静默判定」即可触发；句尾判定静默窗口已收紧（有内容句 1.0s、静默清理 1.6s），整句听写结果也比默认更快返回。
 
 **唤醒准确度**：唤醒词采用「L1 同音强命中 + L2 近音弱命中」两层判定——同音字（如 ASR 把「小鲸」识别成「小京/小金」）直接唤醒；近音字（如「秀经/小姐」）在严格模式下需再说一遍确认，普通说话不误唤醒。容错基于通用拼音引擎，**对任意自定义唤醒词自动生效**，无需维护词表；pinyin 库加载失败时自动降级为纯字面匹配，不影响监听。
 
