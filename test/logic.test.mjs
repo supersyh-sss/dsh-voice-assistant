@@ -424,11 +424,14 @@ test("自动启动监听（apply 即待命）且 abort 后自动重启", async (
 });
 
 /* ---------------- buildHotwords（识别器热词） ---------------- */
-test("buildHotwords：默认唤醒词与全部命令词入热词", () => {
-  T.setWakeAliases(T.expandWakeAliases(["小鲸"]));
+test("buildHotwords：主唤醒词与全部命令词入热词", () => {
+  T.setWakeWords(["小鲸"]);
   const h = T.buildHotwords();
   assert.ok(h.text.includes("小鲸"));
-  assert.ok(h.text.includes("小金"), "同音容错应入热词");
+  assert.ok(
+    !h.text.includes("小金"),
+    "同音别名不应入热词（防热词污染，同音容错交给拼音层）"
+  );
   assert.ok(h.text.includes("执行发送"));
   assert.ok(h.text.includes("执行清空"));
   assert.ok(h.text.includes("执行删除上一句"));
@@ -436,12 +439,12 @@ test("buildHotwords：默认唤醒词与全部命令词入热词", () => {
   assert.ok(typeof h.bytes === "number" && h.bytes > 0);
 });
 test("buildHotwords：自定义唤醒词热切换", () => {
-  T.setWakeAliases(["星舰", "星舰助手"]);
+  T.setWakeWords(["星舰", "星舰助手"]);
   const h = T.buildHotwords();
   assert.ok(h.text.includes("星舰"));
   assert.ok(h.text.includes("星舰助手"));
-  assert.ok(!h.text.includes("小金"), "自定义唤醒词不应残留默认同音词");
-  T.setWakeAliases(["小鲸"]);
+  assert.ok(!h.text.includes("小鲸"), "自定义唤醒词不应残留默认主词");
+  T.setWakeWords(["小鲸"]);
 });
 
 console.log("\n" + passed + " passed, " + failed + " failed");
