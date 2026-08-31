@@ -159,11 +159,23 @@ test("fuzzyWakeMatch：两个字都近音不命中（秀儿）", () => {
   T.setWakeAliases(["小鲸"]);
   assert.equal(T.fuzzyWakeMatch("秀儿"), null);
 });
-test("fuzzyWakeMatch：pinyin 库不可用时安全降级返回 null", () => {
+test("fuzzyWakeMatch：pinyin 库不可用时内置兜底表仍可近音命中", () => {
   const oldP = sandbox.window.pinyin;
   sandbox.window.pinyin = undefined;
   T.setWakeAliases(["小鲸"]);
-  assert.equal(T.fuzzyWakeMatch("小姐帮我写代码"), null);
+  const r = T.fuzzyWakeMatch("秀经");
+  assert.ok(r && r.rest === "", "秀经→小鲸 应通过兜底表命中");
+  const r2 = T.fuzzyWakeMatch("小姐帮我写代码");
+  assert.ok(r2 && r2.rest === "帮我写代码", "小姐+rest 应通过兜底表命中");
+  sandbox.window.pinyin = oldP;
+  T.setWakeAliases(["小鲸"]);
+});
+test("fuzzyWakeMatch：pinyin 库不可用时表外字仍安全降级", () => {
+  const oldP = sandbox.window.pinyin;
+  sandbox.window.pinyin = undefined;
+  T.setWakeAliases(["小鲸"]);
+  // 「打开」不在兜底表内 → 整体 null（宁漏勿错，字面匹配兜底）
+  assert.equal(T.fuzzyWakeMatch("打开音乐"), null);
   sandbox.window.pinyin = oldP;
   T.setWakeAliases(["小鲸"]);
 });
@@ -257,11 +269,12 @@ test("parseCommand：命令词前缀+非语气内容不命中", () => {
   assert.equal(T.parseCommand("执行发送给张三"), null);
   assert.equal(T.parseCommand("执行发送一下"), null);
 });
-test("parseCommand：pinyin 库不可用时同音容错降级为字面匹配", () => {
+test("parseCommand：pinyin 库不可用时内置兜底表仍支持命令同音容错", () => {
   const oldP = sandbox.window.pinyin;
   sandbox.window.pinyin = undefined;
-  assert.equal(T.parseCommand("执行发宋"), null);        // 同音容错失效
-  assert.equal(T.parseCommand("执行发送").type, "send"); // 字面仍命中
+  assert.equal(T.parseCommand("执行发宋").type, "send");       // 兜底表近音
+  assert.equal(T.parseCommand("执行清孔").type, "clear");     // 兜底表近音
+  assert.equal(T.parseCommand("执行发送").type, "send");       // 字面命中
   sandbox.window.pinyin = oldP;
 });
 
@@ -296,6 +309,31 @@ test("greetingText：{时段} 占位符替换（通过 apply 注入自定义设�
     registered.map((r) => r.name),
     ["settings.section", "conversation.input.right", "conversation.composer.dock"]
   );
+});
+
+/* ---------------- applySettings：唤醒词/别名重置 ---------------- */
+test("applySettings：清空唤醒词后别名集重置为默认小鲸组", () => {
+  const mkScope = (value) => ({
+    bind: () => ({
+      subscribe: () => () => {},
+      getSnapshot: () => ({ status: "ready", value }),
+      set: () => {},
+    }),
+  });
+  const mkCtx = (value) => ({
+    settingsScope: mkScope(value),
+    slots: { inject: () => {} },
+  });
+  // 步骤 1：注入自定义唤醒词「星舰」
+  exportsObj.apply(mkCtx({ wakeWords: ["星舰"] }));
+  assert.equal(T.extractWake("星舰你好").rest, "你好");
+  assert.equal(T.extractWake("小鲸你好"), null, "自定义词生效期间默认词不应命中");
+  // 步骤 2：设置清空（无 wakeWords）→ 应重置回默认小鲸组
+  exportsObj.apply(mkCtx({}));
+  assert.equal(T.extractWake("小鲸你好").rest, "你好");
+  assert.equal(T.extractWake("星舰你好"), null, "清空后自定义词失效");
+  assert.equal(T.extractWake("小金你好").rest, "你好", "同音别名随默认组恢复");
+  assert.equal(T.extractWake("秀经你好").rest, "你好", "近音别名随默认组恢复");
 });
 
 /* ---------------- appendToDraft / deleteLastSentence ---------------- */

@@ -3,7 +3,7 @@
 > **dsh web 免手语音助手** —— 关键词唤醒 · 语音听写 · 口述编辑 · 中文朗读
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-0.5.8-00e5ff.svg)
+![Version](https://img.shields.io/badge/version-0.5.9-00e5ff.svg)
 ![Platform](https://img.shields.io/badge/platform-dsh%20web-6f42c1.svg)
 ![ASR](https://img.shields.io/badge/ASR-sherpa--onnx%20WASM%20%E7%A6%BB%E7%BA%BF-0ea5e9.svg)
 
